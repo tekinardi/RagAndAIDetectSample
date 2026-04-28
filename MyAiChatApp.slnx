@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/Src/" />
+  <Folder Name="/Src/Application/">
+    <Project Path="Src/Application/MyAiChatApp.Application.csproj" />
+  </Folder>
+  <Folder Name="/Src/Domain/">
+    <Project Path="Src/Domain/MyAiChatApp.Domain.csproj" />
+  </Folder>
+  <Folder Name="/Src/Infrastructure/">
+    <Project Path="Src/Infrastructure/MyAiChatApp.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Src/WebAPI/">
+    <Project Path="Src/WebAPI/MyAiChatApp.WebAPI.csproj" />
+  </Folder>
+  <Folder Name="/Src/WebUI/">
+    <Project Path="Src/WebUI/MyAiChatApp.WebUI.csproj" />
+  </Folder>
+</Solution>

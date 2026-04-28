@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+
+  webapi:
+    build:
+      context: .
+      dockerfile: WebAPI/Dockerfile
+    container_name: webapi
+    ports:
+      - "5071:5071"
+    environment:
+      - AiDetectorApi__BaseUrl=http://aidetector-api:8001
+      - PythonApi__BaseUrl=http://docling-api:8000
+    depends_on:
+      - aidetector-api
+    restart: unless-stopped
+
+  webui:
+    build:
+      context: .
+      dockerfile: WebUI/Dockerfile
+    container_name: webui
+    ports:
+      - "5250:5250"
+    depends_on:
+      - webapi
+    restart: unless-stopped
+
+  aidetector-api:
+    build:
+      context: ./AIDetectorApi
+      dockerfile: Dockerfile
+    container_name: aidetector-api
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./AIDetectorApi/models:/app/models
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3

@@ -1,0 +1,337 @@
+@page "/ai-algilayici"
+@using System.Text.Json
+@inject IHttpClientFactory ClientFactory
+@rendermode InteractiveServer
+
+<div class="detector-viewport">
+
+    <div class="detector-hero">
+        <div class="hero-badge"><i class="bi bi-shield-shaded"></i> Forensik Analiz</div>
+        <h1 class="detector-title">AI Görüntü Algılayıcı</h1>
+        <p class="detector-subtitle">
+            Görüntünün orijinal mi, AI tarafından üretilmiş mi yoksa modifiye edilmiş mi<br />
+            olduğunu yapay zeka ile analiz edin.
+        </p>
+    </div>
+
+    <div class="detector-card">
+
+        @if (string.IsNullOrEmpty(llmAnalysis) && !isAnalyzing)
+        {
+            @if (previewUrl == null)
+            {
+                <div class="upload-zone @(isDragging ? "dragging" : "")"
+                     @ondragover:preventDefault="true"
+                     @ondragenter="() => isDragging = true"
+                     @ondragleave="() => isDragging = false"
+                     @ondrop="HandleDrop">
+                    <InputFile OnChange="HandleFileSelected" accept="image/*" id="imgUpload" hidden />
+                    <label for="imgUpload" class="upload-label">
+                        <div class="upload-icon-wrap">
+                            <i class="bi bi-image-fill"></i>
+                        </div>
+                        <p class="upload-main-text">Görüntü yüklemek için tıklayın</p>
+                        <p class="upload-sub-text">veya sürükleyip bırakın · JPG, PNG, WEBP</p>
+                    </label>
+                </div>
+            }
+            else
+            {
+                <div class="preview-section">
+                    <img src="@previewUrl" class="preview-img" alt="Önizleme" />
+                    <div class="preview-actions">
+                        <button class="action-btn analyze-btn" @onclick="Analyze">
+                            <i class="bi bi-stars"></i> Analiz Et
+                        </button>
+                        <button class="action-btn reset-btn" @onclick="Reset">
+                            <i class="bi bi-x-lg"></i> Temizle
+                        </button>
+                    </div>
+                </div>
+            }
+        }
+
+        @if (isAnalyzing)
+        {
+            <div class="analyzing-state">
+                <div class="scan-animation">
+                    <div class="scan-ring"></div>
+                    <div class="scan-ring ring2"></div>
+                    <i class="bi bi-stars scan-icon"></i>
+                </div>
+                <p class="analyzing-text">Görüntü analiz ediliyor...</p>
+                <p class="analyzing-sub">Yapay zeka adli inceleme yapıyor...</p>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(llmAnalysis))
+        {
+            <div class="result-layout">
+                <div class="result-left">
+                    <img src="@previewUrl" class="result-img" alt="Analiz edilen görüntü" />
+                    <button class="action-btn reset-btn mt-3" @onclick="Reset">
+                        <i class="bi bi-arrow-counterclockwise"></i> Yeni Analiz
+                    </button>
+                </div>
+                <div class="result-right">
+                    <div class="llm-section">
+                        <p class="section-label"><i class="bi bi-stars"></i> Adli Analiz Sonucu</p>
+                        <div class="llm-content">@llmAnalysis</div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="error-banner">
+                <i class="bi bi-exclamation-circle-fill"></i> @errorMessage
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private bool isAnalyzing = false;
+    private bool isDragging  = false;
+    private string? previewUrl;
+    private string? errorMessage;
+    private string? llmAnalysis;
+    private byte[]? imageBytes;
+    private string? imageFileName;
+    private string? imageMimeType;
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        errorMessage = null;
+        llmAnalysis  = null;
+        var file = e.File;
+        if (file == null) return;
+        await LoadPreview(file);
+    }
+
+    private Task HandleDrop(DragEventArgs e)
+    {
+        isDragging = false;
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadPreview(Microsoft.AspNetCore.Components.Forms.IBrowserFile file)
+    {
+        imageMimeType = file.ContentType;
+        imageFileName = file.Name;
+        using var ms  = new System.IO.MemoryStream();
+        await file.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024).CopyToAsync(ms);
+        imageBytes = ms.ToArray();
+        previewUrl = $"data:{imageMimeType};base64,{Convert.ToBase64String(imageBytes)}";
+        StateHasChanged();
+    }
+
+    private async Task Analyze()
+    {
+        if (imageBytes == null) return;
+        isAnalyzing  = true;
+        errorMessage = null;
+        llmAnalysis  = null;
+        StateHasChanged();
+
+        try
+        {
+            var client = ClientFactory.CreateClient("WebAPI");
+            using var content     = new MultipartFormDataContent();
+            using var fileContent = new ByteArrayContent(imageBytes);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(imageMimeType ?? "image/jpeg");
+            content.Add(fileContent, "file", imageFileName ?? "image.jpg");
+
+            var response = await client.PostAsync("api/aidetector/analyze", content);
+            if (!response.IsSuccessStatusCode)
+            {
+                errorMessage = $"Analiz başarısız: {response.StatusCode}";
+                return;
+            }
+
+            var json = await response.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(json);
+            llmAnalysis = doc.RootElement.GetProperty("analysis").GetString() ?? "";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Hata: {ex.Message}";
+        }
+        finally
+        {
+            isAnalyzing = false;
+            StateHasChanged();
+        }
+    }
+
+    private void Reset()
+    {
+        llmAnalysis   = null;
+        previewUrl    = null;
+        imageBytes    = null;
+        imageFileName = null;
+        imageMimeType = null;
+        errorMessage  = null;
+        StateHasChanged();
+    }
+}
+
+<style>
+    .detector-viewport {
+        min-height: 100vh;
+        background: linear-gradient(160deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 3rem 1.5rem 4rem;
+        font-family: 'Inter', system-ui, sans-serif;
+        color: #e2e8f0;
+    }
+
+    .detector-hero { text-align: center; margin-bottom: 2.5rem; max-width: 640px; }
+
+    .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(139,92,246,0.15);
+        border: 1px solid rgba(139,92,246,0.35);
+        color: #a78bfa;
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        padding: 5px 14px;
+        border-radius: 999px;
+        margin-bottom: 1.25rem;
+    }
+
+    .detector-title {
+        font-size: clamp(2rem, 5vw, 2.8rem);
+        font-weight: 800;
+        letter-spacing: -1.5px;
+        background: linear-gradient(135deg, #a78bfa, #818cf8, #60a5fa);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin-bottom: 1rem;
+    }
+
+    .detector-subtitle { font-size: 0.95rem; color: #94a3b8; line-height: 1.8; }
+
+    .detector-card {
+        width: 100%;
+        max-width: 900px;
+        background: rgba(255,255,255,0.04);
+        border: 1px solid rgba(139,92,246,0.2);
+        border-radius: 24px;
+        padding: 2.5rem;
+        backdrop-filter: blur(12px);
+    }
+
+    .upload-zone {
+        border: 2px dashed rgba(139,92,246,0.35);
+        border-radius: 18px;
+        padding: 3.5rem 2rem;
+        text-align: center;
+        transition: all 0.25s ease;
+        cursor: pointer;
+    }
+
+    .upload-zone:hover, .upload-zone.dragging {
+        border-color: #a78bfa;
+        background: rgba(139,92,246,0.07);
+    }
+
+    .upload-label { cursor: pointer; display: block; }
+
+    .upload-icon-wrap {
+        width: 72px; height: 72px;
+        background: rgba(139,92,246,0.15);
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 2rem; color: #a78bfa;
+        margin: 0 auto 1.25rem;
+    }
+
+    .upload-main-text { font-size: 1rem; font-weight: 600; color: #e2e8f0; margin-bottom: 0.4rem; }
+    .upload-sub-text  { font-size: 0.82rem; color: #64748b; }
+
+    .preview-section { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
+    .preview-img { max-height: 340px; max-width: 100%; border-radius: 14px; border: 1px solid rgba(139,92,246,0.25); }
+    .preview-actions { display: flex; gap: 1rem; }
+
+    .action-btn {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 0.65rem 1.5rem; border-radius: 10px;
+        font-size: 0.9rem; font-weight: 600; border: none; cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .analyze-btn { background: linear-gradient(135deg, #7c3aed, #4f46e5); color: white; }
+    .analyze-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(124,58,237,0.4); }
+
+    .reset-btn { background: rgba(255,255,255,0.07); color: #94a3b8; border: 1px solid rgba(255,255,255,0.1); }
+    .reset-btn:hover { background: rgba(255,255,255,0.12); color: #e2e8f0; }
+    .mt-3 { margin-top: 0.75rem; }
+
+    .analyzing-state { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; padding: 3rem 0; }
+
+    .scan-animation {
+        position: relative; width: 90px; height: 90px;
+        display: flex; align-items: center; justify-content: center;
+    }
+
+    .scan-ring {
+        position: absolute; width: 90px; height: 90px;
+        border-radius: 50%; border: 2px solid transparent;
+        border-top-color: #a78bfa;
+        animation: spin 1.2s linear infinite;
+    }
+
+    .ring2 { width: 68px; height: 68px; border-top-color: #60a5fa; animation-duration: 0.8s; animation-direction: reverse; }
+    .scan-icon { font-size: 1.6rem; color: #a78bfa; z-index: 1; }
+
+    @@keyframes spin { to { transform: rotate(360deg); } }
+
+    .analyzing-text { font-size: 1.05rem; font-weight: 600; color: #e2e8f0; }
+    .analyzing-sub  { font-size: 0.82rem; color: #64748b; }
+
+    .result-layout { display: flex; gap: 2rem; flex-wrap: wrap; }
+
+    .result-left { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; flex: 0 0 auto; }
+
+    .result-img {
+        max-width: 260px; max-height: 260px;
+        border-radius: 14px; border: 1px solid rgba(139,92,246,0.25); object-fit: cover;
+    }
+
+    .result-right { flex: 1; min-width: 280px; }
+
+    .llm-section { display: flex; flex-direction: column; gap: 0.75rem; }
+
+    .section-label {
+        font-size: 0.78rem; font-weight: 700; letter-spacing: 1px;
+        text-transform: uppercase; color: #a78bfa;
+        display: flex; align-items: center; gap: 6px;
+    }
+
+    .llm-content {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(139,92,246,0.2);
+        border-radius: 12px;
+        padding: 1.25rem 1.5rem;
+        font-size: 0.9rem;
+        color: #cbd5e1;
+        line-height: 1.9;
+        white-space: pre-wrap;
+    }
+
+    .error-banner {
+        margin-top: 1.5rem; padding: 0.85rem 1.25rem;
+        background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+        border-radius: 10px; color: #f87171; font-size: 0.9rem;
+        display: flex; align-items: center; gap: 8px;
+    }
+</style>

@@ -1,0 +1,430 @@
+@page "/auto-expert"
+@using System.Net.Http.Json
+@inject IHttpClientFactory ClientFactory
+@rendermode InteractiveServer
+
+<div class="app-viewport">
+
+    <!-- Sidebar -->
+    <div class="sidebar-panel">
+        <div class="logo">
+            <div class="logo-icon"><i class="bi bi-car-front-fill"></i></div>
+            <span>Oto Eksper</span>
+        </div>
+
+        <InputFile OnChange="LoadImage" id="imgUpload" hidden accept=".jpg,.jpeg,.png,.webp,.bmp" />
+        <label for="imgUpload" class="glass-btn @(isThinking ? "disabled" : "")">
+            @if (isUploading)
+            {
+                <div class="spinner-border spinner-border-sm" role="status"></div>
+                <span>Yükleniyor...</span>
+            }
+            else
+            {
+                <i class="bi bi-camera-fill"></i>
+                <span>@(imageLoaded ? "Yeni Araç Resmi" : "Araç Resmi Yükle")</span>
+            }
+        </label>
+
+        @if (imageLoaded)
+        {
+            <div class="thumb-box">
+                <img src="@imageDataUrl" alt="Araç görseli" class="thumb-img" />
+                <span class="thumb-name">@imageFileName</span>
+            </div>
+        }
+
+        <div class="sidebar-footer">
+            <div class="status-chip @(status == "Hazır" ? "online" : "busy")">
+                <span class="pulse-dot"></span>
+                @status
+            </div>
+        </div>
+    </div>
+
+    <!-- Chat Area -->
+    <div class="chat-viewport">
+        <div class="messages-container" id="chatWindow">
+
+            @if (messages.Count == 0)
+            {
+                <div class="welcome-screen">
+                    <div class="hero-icon"><i class="bi bi-car-front-fill"></i></div>
+                    <h1>Araç Hasar Analizi</h1>
+                    <p>Araç fotoğrafını yükleyin, yapay zeka vuruk, ezik, çizik ve kırıkları tespit etsin.</p>
+                    <div class="hint-chips">
+                        <span class="chip"><i class="bi bi-check2-circle"></i> Vuruk & Ezik</span>
+                        <span class="chip"><i class="bi bi-check2-circle"></i> Çizik & Boya Hasarı</span>
+                        <span class="chip"><i class="bi bi-check2-circle"></i> Kırık Parçalar</span>
+                    </div>
+                </div>
+            }
+
+            @foreach (var msg in messages)
+            {
+                <div class="msg-row @(msg.Role == "user" ? "user-row" : "ai-row")">
+                    <div class="msg-bubble">
+                        @if (msg.Role != "user")
+                        {
+                            <div class="ai-avatar"><i class="bi bi-stars"></i></div>
+                        }
+                        @if (msg.ImageDataUrl != null)
+                        {
+                            <div class="msg-content">
+                                <img src="@msg.ImageDataUrl" class="msg-img" alt="Yüklenen araç" />
+                                <span class="img-label">@msg.Content</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="msg-content">@((MarkupString)FormatMarkdown(msg.Content))</div>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (isThinking)
+            {
+                <div class="msg-row ai-row">
+                    <div class="msg-bubble thinking">
+                        <div class="ai-avatar pulse"><i class="bi bi-stars"></i></div>
+                        <div class="typing-indicator">
+                            <span></span><span></span><span></span>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Input -->
+        <div class="input-viewport">
+            @if (!imageLoaded)
+            {
+                <div class="input-hint">
+                    <i class="bi bi-arrow-up-circle"></i>
+                    Analiz başlatmak için sol panelden bir araç resmi yükleyin.
+                </div>
+            }
+            else
+            {
+                <div class="input-glass-box">
+                    <input @bind="userInput"
+                           @bind:event="oninput"
+                           @onkeyup="HandleKeyUp"
+                           placeholder="Hasar hakkında soru sorun..."
+                           class="main-input"
+                           disabled="@isThinking" />
+                    <button @onclick="SendFollowUp"
+                            class="send-circle"
+                            disabled="@(isThinking || string.IsNullOrWhiteSpace(userInput))">
+                        <i class="bi bi-arrow-up-short"></i>
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<style>
+    .app-viewport {
+        height: 100vh; width: 100%;
+        background: linear-gradient(160deg, #e0f2fe 0%, #dbeafe 60%, #bfdbfe 100%);
+        display: flex; overflow: hidden;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Sidebar */
+    .sidebar-panel {
+        width: 300px; flex-shrink: 0;
+        background: rgba(255,255,255,0.65);
+        backdrop-filter: blur(20px);
+        border-right: 1px solid rgba(14,165,233,0.18);
+        display: flex; flex-direction: column; padding: 1.5rem;
+    }
+
+    .logo { display: flex; align-items: center; gap: 12px; margin-bottom: 2rem; }
+    .logo-icon {
+        width: 40px; height: 40px;
+        background: linear-gradient(135deg, #0ea5e9, #2563eb);
+        border-radius: 10px; display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 0 18px rgba(14,165,233,0.35); color: white; font-size: 1.1rem;
+    }
+    .logo span { font-weight: 700; font-size: 1.2rem; color: #0c2340; }
+
+    .glass-btn {
+        background: linear-gradient(135deg, #0ea5e9, #2563eb);
+        color: white; padding: 12px; border-radius: 12px;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        cursor: pointer; transition: 0.3s; font-weight: 600; margin-bottom: 1.5rem;
+        border: none; width: 100%; text-align: center;
+    }
+    .glass-btn:hover:not(.disabled) { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(14,165,233,0.4); }
+    .glass-btn.disabled { opacity: 0.6; cursor: not-allowed; pointer-events: none; }
+
+    .thumb-box {
+        border-radius: 12px; overflow: hidden;
+        border: 1px solid rgba(14,165,233,0.2);
+        background: rgba(255,255,255,0.5);
+    }
+    .thumb-img { width: 100%; height: 160px; object-fit: cover; display: block; }
+    .thumb-name {
+        display: block; padding: 8px 10px;
+        font-size: 0.78rem; color: #1e4a6e;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .sidebar-footer { margin-top: auto; }
+    .status-chip {
+        padding: 6px 12px; border-radius: 100px;
+        background: rgba(14,165,233,0.08); border: 1px solid rgba(14,165,233,0.15);
+        font-size: 0.8rem; color: #0369a1; display: flex; align-items: center;
+    }
+    .pulse-dot {
+        width: 8px; height: 8px; background: #0ea5e9; border-radius: 50%;
+        display: inline-block; margin-right: 8px; box-shadow: 0 0 8px #0ea5e9;
+    }
+    .busy .pulse-dot { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+
+    /* Chat */
+    .chat-viewport { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    .messages-container {
+        flex: 1; padding: 40px 20%; overflow-y: auto; scroll-behavior: smooth;
+    }
+
+    .welcome-screen {
+        height: 100%; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; text-align: center; opacity: 0.75;
+    }
+    .hero-icon { font-size: 4rem; color: #0ea5e9; margin-bottom: 1.5rem; }
+    .welcome-screen h1 { font-size: 2.2rem; font-weight: 800; color: #0c2340; margin-bottom: 1rem; }
+    .welcome-screen p { color: #4b6a8a; margin-bottom: 2rem; }
+    .hint-chips { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    .chip {
+        background: rgba(255,255,255,0.8); border: 1px solid rgba(14,165,233,0.25);
+        padding: 6px 14px; border-radius: 100px; font-size: 0.82rem; color: #0369a1;
+        display: flex; align-items: center; gap: 6px;
+    }
+
+    .msg-row { display: flex; width: 100%; margin-bottom: 2rem; animation: fadeIn 0.4s ease-out; }
+    .user-row { justify-content: flex-end; }
+
+    .msg-bubble {
+        max-width: 85%; padding: 1rem 1.5rem; border-radius: 1.5rem;
+        font-size: 1rem; line-height: 1.6; position: relative;
+    }
+    .user-row .msg-bubble {
+        background: linear-gradient(135deg, #0ea5e9, #2563eb);
+        color: white; border-bottom-right-radius: 0.3rem;
+        box-shadow: 0 10px 20px rgba(14,165,233,0.25);
+    }
+    .ai-row .msg-bubble {
+        background: rgba(255,255,255,0.75); backdrop-filter: blur(8px);
+        border: 1px solid rgba(14,165,233,0.18); color: #0c2340;
+        border-bottom-left-radius: 0.3rem;
+        display: flex; gap: 15px;
+        box-shadow: 0 4px 15px rgba(14,165,233,0.08);
+    }
+    .ai-avatar {
+        width: 32px; height: 32px; flex-shrink: 0;
+        background: linear-gradient(135deg, #bae6fd, #dbeafe);
+        border-radius: 8px; display: flex; align-items: center; justify-content: center;
+        color: #0284c7;
+    }
+    .ai-avatar.pulse { animation: pulsate 1.5s infinite; }
+
+    .msg-img { width: 100%; max-width: 320px; border-radius: 10px; display: block; margin-bottom: 6px; }
+    .img-label { font-size: 0.82rem; opacity: 0.85; }
+
+    /* Input */
+    .input-viewport { padding: 1.5rem 20%; background: linear-gradient(to top, #dbeafe, transparent); }
+
+    .input-hint {
+        text-align: center; color: #7ab3cc; font-size: 0.9rem;
+        padding: 14px; display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+
+    .input-glass-box {
+        background: rgba(255,255,255,0.8); backdrop-filter: blur(10px);
+        border: 1.5px solid rgba(14,165,233,0.25);
+        padding: 8px 8px 8px 20px; border-radius: 100px;
+        display: flex; align-items: center; transition: 0.3s;
+        box-shadow: 0 4px 20px rgba(14,165,233,0.1);
+    }
+    .input-glass-box:focus-within { border-color: #0ea5e9; box-shadow: 0 0 25px rgba(14,165,233,0.2); }
+
+    .main-input {
+        flex: 1; background: transparent; border: none;
+        color: #0c2340; padding: 10px 0; font-size: 1.05rem;
+    }
+    .main-input::placeholder { color: #7ab3cc; }
+    .main-input:focus { outline: none; }
+    .main-input:disabled { opacity: 0.5; }
+
+    .send-circle {
+        width: 45px; height: 45px; border-radius: 50%;
+        background: linear-gradient(135deg, #0ea5e9, #2563eb);
+        border: none; color: white; font-size: 1.5rem;
+        display: flex; align-items: center; justify-content: center;
+        cursor: pointer; transition: 0.2s;
+    }
+    .send-circle:hover:not(:disabled) { transform: scale(1.1); box-shadow: 0 6px 18px rgba(14,165,233,0.4); }
+    .send-circle:disabled { background: #bae6fd; cursor: not-allowed; }
+
+    .typing-indicator { display: flex; gap: 4px; padding-top: 10px; }
+    .typing-indicator span {
+        width: 6px; height: 6px; background: #0ea5e9; border-radius: 50%;
+        animation: bounce 1.4s infinite ease-in-out;
+    }
+    .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+    @@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @@keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+    @@keyframes pulsate { 0%, 100% { box-shadow: 0 0 0 0 rgba(14,165,233,0.4); } 50% { box-shadow: 0 0 0 8px rgba(14,165,233,0); } }
+</style>
+
+@code {
+    private List<ChatMsg> messages = new();
+    private string userInput = "";
+    private bool isThinking = false;
+    private bool isUploading = false;
+    private bool imageLoaded = false;
+    private string status = "Hazır";
+
+    // Resim state — tüm konuşma boyunca tutulur
+    private byte[] imageBytes = Array.Empty<byte>();
+    private string imageMimeType = "image/jpeg";
+    private string imageDataUrl = "";
+    private string imageFileName = "";
+    private string initialAnalysis = "";
+
+    private async Task HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SendFollowUp();
+    }
+
+    private async Task LoadImage(InputFileChangeEventArgs e)
+    {
+        isUploading = true;
+        status = "Analiz ediliyor...";
+        StateHasChanged();
+
+        try
+        {
+            var ext = Path.GetExtension(e.File.Name).ToLowerInvariant();
+            imageMimeType = ext switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png"  => "image/png",
+                ".webp" => "image/webp",
+                ".bmp"  => "image/bmp",
+                _       => "image/jpeg"
+            };
+
+            using var ms = new System.IO.MemoryStream();
+            await e.File.OpenReadStream(50_000_000).CopyToAsync(ms);
+            imageBytes = ms.ToArray();
+            imageDataUrl = $"data:{imageMimeType};base64,{Convert.ToBase64String(imageBytes)}";
+            imageFileName = e.File.Name;
+            imageLoaded = true;
+
+            // Kullanıcı mesajı olarak resmi göster
+            messages.Clear();
+            messages.Add(new ChatMsg("user", e.File.Name, imageDataUrl));
+            isThinking = true;
+            StateHasChanged();
+
+            // İlk analizi al
+            var content = new MultipartFormDataContent();
+            content.Add(new ByteArrayContent(imageBytes), "file", e.File.Name);
+
+            var client = ClientFactory.CreateClient("WebAPI");
+            var response = await client.PostAsync("api/autoexpert/analyze", content);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<AnalyzeResult>();
+                initialAnalysis = result?.Analysis ?? "";
+                messages.Add(new ChatMsg("assistant", initialAnalysis));
+                status = "Hazır";
+            }
+            else
+            {
+                messages.Add(new ChatMsg("assistant", "Analiz sırasında bir hata oluştu."));
+                status = "Hata";
+            }
+        }
+        catch (Exception ex)
+        {
+            messages.Add(new ChatMsg("assistant", $"Hata: {ex.Message}"));
+            status = "Hata";
+        }
+        finally
+        {
+            isUploading = false;
+            isThinking = false;
+            await Task.Delay(2000);
+            if (status != "Hazır") status = "Hazır";
+            StateHasChanged();
+        }
+    }
+
+    private async Task SendFollowUp()
+    {
+        if (string.IsNullOrWhiteSpace(userInput) || isThinking || !imageLoaded) return;
+
+        var question = userInput;
+        userInput = "";
+        messages.Add(new ChatMsg("user", question));
+        isThinking = true;
+        status = "Yanıt bekleniyor...";
+        StateHasChanged();
+
+        try
+        {
+            var client = ClientFactory.CreateClient("WebAPI");
+            var response = await client.PostAsJsonAsync("api/autoexpert/followup", new
+            {
+                ImageBytes = imageBytes,
+                MimeType = imageMimeType,
+                PreviousAnalysis = initialAnalysis,
+                Question = question
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<FollowUpResult>();
+                messages.Add(new ChatMsg("assistant", result?.Answer ?? "Yanıt alınamadı."));
+            }
+            else
+            {
+                messages.Add(new ChatMsg("assistant", "Yanıt alınamadı."));
+            }
+        }
+        catch (Exception ex)
+        {
+            messages.Add(new ChatMsg("assistant", $"Hata: {ex.Message}"));
+        }
+        finally
+        {
+            isThinking = false;
+            status = "Hazır";
+            StateHasChanged();
+        }
+    }
+
+    private string FormatMarkdown(string text)
+    {
+        var html = System.Net.WebUtility.HtmlEncode(text);
+        // **bold**
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*\*(.+?)\*\*", "<strong>$1</strong>");
+        // newlines
+        html = html.Replace("\n", "<br/>");
+        return html;
+    }
+
+    public record ChatMsg(string Role, string Content, string? ImageDataUrl = null);
+    public record AnalyzeResult(string FileName, string Analysis);
+    public record FollowUpResult(string Answer);
+}

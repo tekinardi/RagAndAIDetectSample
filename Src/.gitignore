@@ -1,0 +1,22 @@
+# Build outputs
+**/bin/
+**/obj/
+
+# Models / weights (büyük dosyalar)
+AIDetectorApi/models/
+AIDetectorApi/weights/
+PythonApi/models/
+
+# Environment
+.env
+*.user
+*.suo
+.vs/
+
+# Docker
+.dockerignore
+
+# Python
+__pycache__/
+*.pyc
+*.pyo

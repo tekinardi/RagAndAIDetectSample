@@ -1,0 +1,207 @@
+@page "/"
+
+<div class="home-viewport">
+
+    <div class="home-hero">
+        <p class="eyebrow">Yapay Zeka · Kurumsal Asistan Platformu</p>
+        <h1 class="home-title">
+            Veriden değer üretin.<br />
+            <span class="gradient-text">Kararlarınızı hızlandırın.</span>
+        </h1>
+        <p class="home-subtitle">
+            Belgelerinizi analiz edin, araç ekspertizini otomatikleştirin.<br />
+            Yapay zeka artık kurumsal süreçlerinizin bir parçası.
+        </p>
+    </div>
+
+    <div class="cards-row">
+        <a href="/chat" class="solution-card card-doc">
+            <div class="card-icon-wrap doc-icon">
+                <i class="bi bi-file-earmark-text-fill"></i>
+            </div>
+            <div class="card-body-content">
+                <h2>Dökümanlarınızla Konuşun</h2>
+                <p>PDF, Word veya metin belgelerinizi yükleyin. İçerik üzerinde derinlikli sorular sorun, anında analiz ve özet alın.</p>
+            </div>
+            <div class="card-footer-row">
+                <span class="card-cta">Hemen Başla <i class="bi bi-arrow-right"></i></span>
+            </div>
+        </a>
+
+        <a href="/auto-expert" class="solution-card card-auto">
+            <div class="card-icon-wrap auto-icon">
+                <i class="bi bi-car-front-fill"></i>
+            </div>
+            <div class="card-body-content">
+                <h2>Oto Eksperi</h2>
+                <p>Araç bilgilerini paylaşın; yapay zeka destekli eksper asistanımız teknik değerlendirmenizi dakikalar içinde hazırlasın.</p>
+            </div>
+            <div class="card-footer-row">
+                <span class="card-cta">Hemen Başla <i class="bi bi-arrow-right"></i></span>
+            </div>
+        </a>
+
+        <a href="/ai-algilayici" class="solution-card card-detect">
+            <div class="card-icon-wrap detect-icon">
+                <i class="bi bi-shield-shaded"></i>
+            </div>
+            <div class="card-body-content">
+                <h2>AI Görüntü Algılayıcı</h2>
+                <p>Bir görüntünün yapay zeka tarafından üretilip üretilmediğini tespit edin. Model tahmini, metadata forensiği ve frekans analizi ile çok katmanlı doğrulama.</p>
+            </div>
+            <div class="card-footer-row">
+                <span class="card-cta">Hemen Başla <i class="bi bi-arrow-right"></i></span>
+            </div>
+        </a>
+    </div>
+
+</div>
+
+<style>
+    .home-viewport {
+        min-height: 100vh;
+        width: 100%;
+        background: linear-gradient(160deg, #e0f2fe 0%, #e8f4fd 40%, #dbeafe 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 4rem 1.5rem;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Hero */
+    .home-hero {
+        text-align: center;
+        margin-bottom: 4rem;
+        max-width: 700px;
+    }
+
+    .eyebrow {
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: #0369a1;
+        margin-bottom: 1.25rem;
+    }
+
+    .home-title {
+        font-size: clamp(2.2rem, 5vw, 3.2rem);
+        font-weight: 800;
+        line-height: 1.18;
+        color: #0c2340;
+        letter-spacing: -1.5px;
+        margin-bottom: 1.25rem;
+    }
+
+    .gradient-text {
+        background: linear-gradient(135deg, #0ea5e9, #2563eb, #3b82f6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .home-subtitle {
+        font-size: 1.05rem;
+        color: #4b6a8a;
+        line-height: 1.8;
+        max-width: 540px;
+        margin: 0 auto;
+    }
+
+    /* Cards */
+    .cards-row {
+        display: flex;
+        gap: 2rem;
+        flex-wrap: wrap;
+        justify-content: center;
+        width: 100%;
+        max-width: 920px;
+    }
+
+    .solution-card {
+        flex: 1;
+        min-width: 290px;
+        max-width: 420px;
+        background: #ffffff;
+        border-radius: 22px;
+        padding: 2.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        text-decoration: none;
+        color: inherit;
+        box-shadow: 0 4px 24px rgba(14, 165, 233, 0.1), 0 1px 4px rgba(0,0,0,0.04);
+        border: 1.5px solid rgba(14, 165, 233, 0.15);
+        transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+
+    .solution-card:hover {
+        transform: translateY(-7px);
+        box-shadow: 0 20px 50px rgba(14, 165, 233, 0.2), 0 4px 12px rgba(0,0,0,0.06);
+        border-color: rgba(14, 165, 233, 0.4);
+    }
+
+    .card-icon-wrap {
+        width: 58px;
+        height: 58px;
+        border-radius: 15px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.65rem;
+    }
+
+    .doc-icon {
+        background: linear-gradient(135deg, #e0f2fe, #bae6fd);
+        color: #0284c7;
+    }
+
+    .auto-icon {
+        background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+        color: #1d4ed8;
+    }
+
+    .detect-icon {
+        background: linear-gradient(135deg, #ede9fe, #ddd6fe);
+        color: #7c3aed;
+    }
+
+    .card-body-content h2 {
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: #0c2340;
+        margin-bottom: 0.55rem;
+        letter-spacing: -0.3px;
+    }
+
+    .card-body-content p {
+        font-size: 0.9rem;
+        color: #4b6a8a;
+        line-height: 1.7;
+    }
+
+    .card-footer-row {
+        margin-top: auto;
+        padding-top: 1rem;
+        border-top: 1px solid #e0f2fe;
+    }
+
+    .card-doc .card-cta  { color: #0284c7; }
+    .card-auto .card-cta { color: #1d4ed8; }
+    .card-detect .card-cta { color: #7c3aed; }
+
+    .card-cta {
+        font-size: 0.875rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: gap 0.2s ease;
+    }
+
+    .solution-card:hover .card-cta {
+        gap: 11px;
+    }
+</style>

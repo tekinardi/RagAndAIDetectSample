@@ -1,0 +1,505 @@
+@page "/chat"
+@using System.Net.Http.Json
+@inject IHttpClientFactory ClientFactory
+@rendermode InteractiveServer
+
+<div class="app-viewport">
+    <div class="sidebar-panel">
+        <div class="sidebar-header">
+            <div class="logo">
+                <div class="logo-icon"><i class="bi bi-cpu-fill"></i></div>
+                <span>RAG Engine</span>
+            </div>
+        </div>
+        
+        <div class="upload-section">
+            <InputFile OnChange="UploadDocument" class="file-input" id="docUpload" hidden />
+            <label for="docUpload" class="glass-btn primary-btn @(isUploading ? "loading" : "")">
+                @if (isUploading)
+                {
+                    <div class="spinner-border spinner-border-sm" role="status"></div>
+                    <span>İşleniyor...</span>
+                }
+                else
+                {
+                    <i class="bi bi-plus-lg"></i>
+                    <span>Yeni Doküman</span>
+                }
+            </label>
+        </div>
+
+        <div class="document-section">
+            <label class="section-label">AKTİF BELGELER</label>
+            <div class="doc-list">
+                @if (uploadedDocuments.Count == 0)
+                {
+                    <div class="empty-docs">Henüz doküman yok</div>
+                }
+                @foreach (var doc in uploadedDocuments)
+                {
+                    <div class="doc-card" title="@doc.FileName">
+                        <i class="bi bi-file-earmark-richtext"></i>
+                        <span class="file-name">@doc.FileName</span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="status-chip @(status == "Hazır" ? "online" : "busy")">
+                <span class="pulse-dot"></span>
+                @status
+            </div>
+        </div>
+    </div>
+
+    <div class="chat-viewport">
+        <div class="messages-container" id="chatWindow">
+            @if (messages.Count == 0)
+            {
+                <div class="welcome-screen">
+                    <div class="hero-icon"><i class="bi bi-chat-left-dots-fill"></i></div>
+                    <h1>Size nasıl yardımcı olabilirim?</h1>
+                    <p>Dökümanlarınızı yükleyin ve derinlikli analizler yaptırın.</p>
+                </div>
+            }
+
+            @foreach (var msg in messages)
+            {
+                <div class="msg-row @(msg.Role == "user" ? "user-row" : "ai-row")">
+                    <div class="msg-bubble">
+                        @if (msg.Role != "user")
+                        {
+                            <div class="ai-avatar"><i class="bi bi-stars"></i></div>
+                        }
+                        <div class="msg-content">@msg.Content</div>
+                    </div>
+                </div>
+            }
+            
+            @if (isThinking)
+            {
+                <div class="msg-row ai-row">
+                    <div class="msg-bubble thinking">
+                        <div class="ai-avatar pulse"><i class="bi bi-stars"></i></div>
+                        <div class="typing-indicator">
+                            <span></span><span></span><span></span>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="input-viewport">
+            <div class="input-glass-box">
+                <input @bind="userInput" 
+                       @bind:event="oninput"
+                       @onkeyup="HandleKeyUp" 
+                       placeholder="Analiz için bir soru sormanız yeterli..." 
+                       class="main-input" />
+                <button @onclick="SendMessage" class="send-circle" disabled="@(isThinking || string.IsNullOrWhiteSpace(userInput))">
+                    <i class="bi bi-arrow-up-short"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    :root {
+        --bg-color: #e0f2fe;
+        --glass-bg: rgba(224, 242, 254, 0.7);
+        --glass-border: rgba(14, 165, 233, 0.15);
+        --accent: #0ea5e9;
+        --accent-glow: rgba(14, 165, 233, 0.25);
+        --text-p: #4b6a8a;
+        --text-h: #0c2340;
+    }
+
+    .app-viewport {
+        height: 100vh;
+        width: 100%;
+        background: linear-gradient(160deg, #e0f2fe 0%, #dbeafe 60%, #bfdbfe 100%);
+        display: flex;
+        overflow: hidden;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Sidebar Styling */
+    .sidebar-panel {
+        width: 320px;
+        background: rgba(255, 255, 255, 0.65);
+        backdrop-filter: blur(20px);
+        border-right: 1px solid rgba(14, 165, 233, 0.18);
+        display: flex;
+        flex-direction: column;
+        padding: 1.5rem;
+    }
+
+    .logo {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 2rem;
+    }
+
+    .logo-icon {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(135deg, #0ea5e9, #2563eb);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 18px rgba(14, 165, 233, 0.35);
+        color: white;
+    }
+
+    .logo span {
+        font-weight: 700;
+        font-size: 1.25rem;
+        letter-spacing: -0.5px;
+        color: #0c2340;
+    }
+
+    .section-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #7ab3cc;
+        letter-spacing: 1px;
+        margin-bottom: 1rem;
+        display: block;
+    }
+
+    .glass-btn {
+        background: linear-gradient(135deg, #0ea5e9, #2563eb);
+        border: none;
+        color: white;
+        padding: 12px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        transition: 0.3s;
+        font-weight: 600;
+        margin-bottom: 2rem;
+    }
+
+    .glass-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(14, 165, 233, 0.4);
+    }
+
+    .doc-card {
+        background: rgba(14, 165, 233, 0.06);
+        border: 1px solid rgba(14, 165, 233, 0.15);
+        padding: 12px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 8px;
+        transition: 0.2s;
+    }
+
+    .doc-card:hover {
+        background: rgba(14, 165, 233, 0.12);
+        border-color: rgba(14, 165, 233, 0.3);
+    }
+
+    .doc-card i { color: #0284c7; font-size: 1.2rem; }
+    .file-name {
+        font-size: 0.85rem;
+        color: #1e4a6e;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .empty-docs {
+        font-size: 0.85rem;
+        color: #93c5d8;
+        text-align: center;
+        padding: 1rem 0;
+    }
+
+    /* Chat Viewport */
+    .chat-viewport {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+    }
+
+    .messages-container {
+        flex: 1;
+        padding: 40px 20%;
+        overflow-y: auto;
+        scroll-behavior: smooth;
+    }
+
+    .welcome-screen {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        opacity: 0.7;
+    }
+
+    .hero-icon { font-size: 4rem; color: #0ea5e9; margin-bottom: 1.5rem; }
+    .welcome-screen h1 { font-size: 2.5rem; margin-bottom: 1rem; color: #0c2340; }
+    .welcome-screen p { color: #4b6a8a; }
+
+    .msg-row {
+        display: flex;
+        width: 100%;
+        margin-bottom: 2rem;
+        animation: fadeIn 0.4s ease-out;
+    }
+
+    .user-row { justify-content: flex-end; }
+
+    .msg-bubble {
+        max-width: 85%;
+        padding: 1rem 1.5rem;
+        border-radius: 1.5rem;
+        font-size: 1rem;
+        line-height: 1.6;
+        position: relative;
+    }
+
+    .user-row .msg-bubble {
+        background: linear-gradient(135deg, #0ea5e9, #2563eb);
+        color: white;
+        border-bottom-right-radius: 0.3rem;
+        box-shadow: 0 10px 20px rgba(14, 165, 233, 0.25);
+    }
+
+    .ai-row .msg-bubble {
+        background: rgba(255, 255, 255, 0.75);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(14, 165, 233, 0.18);
+        color: #0c2340;
+        border-bottom-left-radius: 0.3rem;
+        display: flex;
+        gap: 15px;
+        box-shadow: 0 4px 15px rgba(14, 165, 233, 0.08);
+    }
+
+    .ai-row .msg-bubble:hover {
+        border-color: rgba(14, 165, 233, 0.35);
+        box-shadow: 0 0 20px rgba(14, 165, 233, 0.12);
+    }
+
+    .ai-avatar {
+        width: 32px;
+        height: 32px;
+        background: linear-gradient(135deg, #bae6fd, #dbeafe);
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #0284c7;
+        flex-shrink: 0;
+    }
+
+    /* Input Area */
+    .input-viewport {
+        padding: 2rem 20%;
+        background: linear-gradient(to top, #dbeafe, transparent);
+    }
+
+    .input-glass-box {
+        background: rgba(255, 255, 255, 0.8);
+        backdrop-filter: blur(10px);
+        border: 1.5px solid rgba(14, 165, 233, 0.25);
+        padding: 8px 8px 8px 20px;
+        border-radius: 100px;
+        display: flex;
+        align-items: center;
+        transition: 0.3s;
+        box-shadow: 0 4px 20px rgba(14, 165, 233, 0.1);
+    }
+
+    .input-glass-box:focus-within {
+        border-color: #0ea5e9;
+        box-shadow: 0 0 25px rgba(14, 165, 233, 0.2);
+    }
+
+    .main-input {
+        flex: 1;
+        background: transparent;
+        border: none;
+        color: #0c2340;
+        padding: 10px 0;
+        font-size: 1.05rem;
+    }
+
+    .main-input::placeholder { color: #7ab3cc; }
+    .main-input:focus { outline: none; }
+
+    .send-circle {
+        width: 45px;
+        height: 45px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #0ea5e9, #2563eb);
+        border: none;
+        color: white;
+        font-size: 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: 0.2s;
+    }
+
+    .send-circle:hover:not(:disabled) { transform: scale(1.1); box-shadow: 0 6px 18px rgba(14, 165, 233, 0.4); }
+    .send-circle:disabled { background: #bae6fd; cursor: not-allowed; }
+
+    /* Animations */
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .pulse-dot {
+        width: 8px;
+        height: 8px;
+        background: #0ea5e9;
+        border-radius: 50%;
+        display: inline-block;
+        margin-right: 8px;
+        box-shadow: 0 0 8px #0ea5e9;
+    }
+
+    .status-chip {
+        padding: 6px 12px;
+        border-radius: 100px;
+        background: rgba(14, 165, 233, 0.08);
+        border: 1px solid rgba(14, 165, 233, 0.15);
+        font-size: 0.8rem;
+        color: #0369a1;
+        display: flex;
+        align-items: center;
+    }
+
+    .typing-indicator { display: flex; gap: 4px; padding-top: 10px; }
+    .typing-indicator span {
+        width: 6px; height: 6px; background: #0ea5e9; border-radius: 50%;
+        animation: bounce 1.4s infinite ease-in-out;
+    }
+    .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+    @@keyframes bounce {
+        0%, 80%, 100% { transform: scale(0); }
+        40% { transform: scale(1); }
+    }
+</style>
+
+@code {
+    private List<ChatMessageUi> messages = new();
+    private List<DocumentUi> uploadedDocuments = new();
+    private string userInput = "";
+    private bool isThinking = false;
+    private bool isUploading = false;
+    private string status = "Hazır";
+    private string sessionId = Guid.NewGuid().ToString();
+    private Guid? activeDocumentId = null;
+
+    private async Task HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SendMessage();
+    }
+
+    private async Task SendMessage()
+    {
+        if (string.IsNullOrWhiteSpace(userInput) || isThinking) return;
+        if (activeDocumentId == null)
+        {
+            messages.Add(new ChatMessageUi("assistant", "Lütfen önce bir döküman yükleyin."));
+            return;
+        }
+
+        var message = userInput;
+        messages.Add(new ChatMessageUi("user", message));
+        userInput = "";
+        isThinking = true;
+        status = "Yanıt bekleniyor...";
+
+        try
+        {
+            var client = ClientFactory.CreateClient("WebAPI");
+            var response = await client.PostAsJsonAsync("api/chat/ask", new { Message = message, SessionId = sessionId, DocumentId = activeDocumentId });
+
+            if (response.IsSuccessStatusCode)
+            {
+                var content = await response.Content.ReadFromJsonAsync<ChatResult>();
+                messages.Add(new ChatMessageUi("assistant", content?.Response ?? "Boş yanıt."));
+            }
+            else
+            {
+                messages.Add(new ChatMessageUi("assistant", "API yanıt vermedi. Lütfen servisleri kontrol edin."));
+            }
+        }
+        catch (Exception ex)
+        {
+            messages.Add(new ChatMessageUi("assistant", $"Hata: {ex.Message}"));
+        }
+        finally
+        {
+            isThinking = false;
+            status = "Hazır";
+            StateHasChanged();
+        }
+    }
+
+    private async Task UploadDocument(InputFileChangeEventArgs e)
+    {
+        isUploading = true;
+        status = "Analiz ediliyor...";
+
+        try
+        {
+            // StreamContent retry'da tüketildiği için önce byte[]'e oku
+            using var ms = new System.IO.MemoryStream();
+            await e.File.OpenReadStream(100_000_000).CopyToAsync(ms);
+            var fileBytes = ms.ToArray();
+
+            var content = new MultipartFormDataContent();
+            content.Add(new ByteArrayContent(fileBytes), "file", e.File.Name);
+
+            var client = ClientFactory.CreateClient("WebAPI");
+            var response = await client.PostAsync("api/document/upload", content);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<UploadResult>();
+                activeDocumentId = result?.Id;
+                uploadedDocuments.Add(new DocumentUi(e.File.Name));
+                status = "Tamamlandı";
+            }
+        }
+        catch (Exception ex)
+        {
+            status = $"Hata: {ex.Message}";
+        }
+        finally
+        {
+            isUploading = false;
+            await Task.Delay(2000);
+            status = "Hazır";
+            StateHasChanged();
+        }
+    }
+
+    public record ChatMessageUi(string Role, string Content);
+    public record DocumentUi(string FileName);
+    public record ChatResult(string Response);
+    public record UploadResult(Guid Id, string FileName, int ChunkCount);
+}
+
